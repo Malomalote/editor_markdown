@@ -84,6 +84,9 @@ final class AppSettings: ObservableObject {
     @Published var editorWidth: Double { didSet { defaults.set(editorWidth, forKey: "editorWidth") } }
     @Published var typewriterMode: Bool { didSet { defaults.set(typewriterMode, forKey: "typewriterMode") } }
     @Published var customCSS: String { didSet { defaults.set(customCSS, forKey: "customCSS") } }
+    @Published var pdfPaper: String { didSet { defaults.set(pdfPaper, forKey: "pdfPaper") } }
+    @Published var pdfMargin: Double { didSet { defaults.set(pdfMargin, forKey: "pdfMargin") } }
+    @Published var pdfPageNumbers: Bool { didSet { defaults.set(pdfPageNumbers, forKey: "pdfPageNumbers") } }
 
     private let defaults = UserDefaults.standard
 
@@ -97,6 +100,10 @@ final class AppSettings: ObservableObject {
         editorWidth = savedWidth == 0 ? 760 : savedWidth
         typewriterMode = defaults.bool(forKey: "typewriterMode")
         customCSS = defaults.string(forKey: "customCSS") ?? ""
+        pdfPaper = defaults.string(forKey: "pdfPaper") ?? "A4"
+        let storedMargin = defaults.double(forKey: "pdfMargin")
+        pdfMargin = storedMargin == 0 ? 18 : storedMargin
+        pdfPageNumbers = defaults.object(forKey: "pdfPageNumbers") as? Bool ?? true
     }
 }
 
@@ -104,40 +111,64 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
-        Form {
-            Picker("Apariencia", selection: $settings.appearance) {
-                ForEach(AppSettings.Appearance.allCases) { appearance in
-                    Label(appearance.label, systemImage: appearance.icon).tag(appearance)
+        TabView {
+            Form {
+                Picker("Apariencia", selection: $settings.appearance) {
+                    ForEach(AppSettings.Appearance.allCases) { appearance in
+                        Label(appearance.label, systemImage: appearance.icon).tag(appearance)
+                    }
+                }
+                Picker("Tema", selection: $settings.theme) {
+                    ForEach(AppSettings.Theme.allCases) { theme in
+                        Text(theme.label).tag(theme)
+                    }
+                }
+                Picker("Tipografía", selection: $settings.fontFamily) {
+                    ForEach(AppSettings.FontFamily.allCases) { family in
+                        Text(family.label).tag(family)
+                    }
+                }
+                HStack {
+                    Text("Tamaño del texto")
+                    Slider(value: $settings.fontSize, in: 10...48, step: 1)
+                    Text("\(Int(settings.fontSize)) pt").monospacedDigit().frame(width: 44)
+                }
+                Toggle("Modo máquina de escribir", isOn: $settings.typewriterMode)
+            }
+            .formStyle(.grouped)
+            .padding()
+            .tabItem { Label("General", systemImage: "gearshape") }
+
+            Form {
+                Picker("Papel", selection: $settings.pdfPaper) {
+                    Text("A4").tag("A4")
+                    Text("Carta").tag("Letter")
+                }
+                HStack {
+                    Text("Márgenes")
+                    Slider(value: $settings.pdfMargin, in: 8...35, step: 1)
+                    Text("\(Int(settings.pdfMargin)) mm").monospacedDigit().frame(width: 55)
+                }
+                Toggle("Numerar páginas", isOn: $settings.pdfPageNumbers)
+            }
+            .formStyle(.grouped)
+            .padding()
+            .tabItem { Label("PDF", systemImage: "doc.richtext") }
+
+            Form {
+                VStack(alignment: .leading) {
+                    Text("CSS personalizado para lectura y exportación")
+                    TextEditor(text: $settings.customCSS)
+                        .font(.system(.body, design: .monospaced))
+                        .frame(minHeight: 220)
+                        .border(.quaternary)
                 }
             }
-            Picker("Tema", selection: $settings.theme) {
-                ForEach(AppSettings.Theme.allCases) { theme in
-                    Text(theme.label).tag(theme)
-                }
-            }
-            Picker("Tipografía", selection: $settings.fontFamily) {
-                ForEach(AppSettings.FontFamily.allCases) { family in
-                    Text(family.label).tag(family)
-                }
-            }
-            HStack {
-                Text("Tamaño del texto")
-                Slider(value: $settings.fontSize, in: 10...48, step: 1)
-                Text("\(Int(settings.fontSize)) pt")
-                    .monospacedDigit()
-                    .frame(width: 44)
-            }
-            Toggle("Modo máquina de escribir", isOn: $settings.typewriterMode)
-            VStack(alignment: .leading) {
-                Text("CSS personalizado para lectura y exportación")
-                TextEditor(text: $settings.customCSS)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(height: 160)
-                    .border(.quaternary)
-            }
+            .formStyle(.grouped)
+            .padding()
+            .tabItem { Label("Avanzado", systemImage: "slider.horizontal.3") }
         }
-        .formStyle(.grouped)
-        .padding()
+        .frame(minWidth: 560, minHeight: 380)
         .preferredColorScheme(settings.appearance.colorScheme)
     }
 }

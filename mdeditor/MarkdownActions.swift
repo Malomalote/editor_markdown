@@ -21,6 +21,8 @@ extension Notification.Name {
     static let navigateToHeading = Notification.Name("navigateToHeading")
     static let documentUndo = Notification.Name("documentUndo")
     static let documentRedo = Notification.Name("documentRedo")
+    static let showDocumentSearch = Notification.Name("showDocumentSearch")
+    static let toggleSplitView = Notification.Name("toggleSplitView")
 }
 
 struct MarkdownCommands: Commands {
@@ -36,6 +38,10 @@ struct MarkdownCommands: Commands {
             .keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandGroup(after: .textFormatting) {
+            Button("Buscar y reemplazar…") {
+                NotificationCenter.default.post(name: .showDocumentSearch, object: nil)
+            }
+            .keyboardShortcut("f")
             Button("Negrita") { format(.bold) }.keyboardShortcut("b")
             Button("Cursiva") { format(.italic) }.keyboardShortcut("i")
             Button("Enlace") { format(.link) }.keyboardShortcut("k")
@@ -66,6 +72,10 @@ struct MarkdownCommands: Commands {
             }
         }
         CommandMenu("Vista") {
+            Button("Vista dividida") {
+                NotificationCenter.default.post(name: .toggleSplitView, object: nil)
+            }
+            .keyboardShortcut("\\", modifiers: [.command])
             Button("Modo concentración") {
                 NotificationCenter.default.post(name: .toggleFocusMode, object: nil)
             }

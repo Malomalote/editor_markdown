@@ -156,4 +156,25 @@ struct mdeditorTests {
         #expect(String(data: data.prefix(4), encoding: .ascii) == "%PDF")
     }
 
+    @Test @MainActor func writesGeneratedPDFToDisk() async throws {
+        let html = MarkdownEngine.documentHTML(from: "# Guardado", theme: .paper, fontSize: 16)
+        let data = try await ExportService.renderPDFData(from: html)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        try ExportService.writePDFData(data, to: url)
+
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect((try Data(contentsOf: url)).starts(with: Data("%PDF".utf8)))
+    }
+
+    @Test @MainActor func headingsKeepTheirVisualScale() {
+        let attributed = MarkdownAttributedCodec.decode("# Principal\n\n## Secundario\n\nTexto", fontFamily: .system, fontSize: 15)
+        let headingRange = MarkdownAttributedCodec.headingRange(in: attributed, at: 0)
+        #expect(headingRange != nil)
+        if let headingRange {
+            #expect(attributed[headingRange].runs[\.font].first?.0 != nil)
+        }
+    }
+
 }

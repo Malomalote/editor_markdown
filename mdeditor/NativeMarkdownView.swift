@@ -239,12 +239,30 @@ private struct NativeMarkdownPreview: NSViewRepresentable {
             }
             result.addAttribute(.font, value: replacement, range: range)
         }
+        applyHeadingTypography(to: result)
         result.addAttribute(.foregroundColor, value: NSColor.labelColor, range: fullRange)
         result.enumerateAttribute(.link, in: fullRange) { value, range, _ in
             guard value != nil else { return }
             result.addAttributes([.foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
         }
         return result
+    }
+
+    private func applyHeadingTypography(to result: NSMutableAttributedString) {
+        let scales: [Double] = [2.0, 1.6, 1.33, 1.2, 1.07, 1.0]
+        for (intent, range) in attributedText.runs[\.presentationIntent] {
+            guard let intent,
+                  let level = intent.components.compactMap({ MarkdownAttributedCodec.headerLevel($0.kind) }).last else { continue }
+            let prefix = String(attributedText[..<range.lowerBound].characters)
+            let value = String(attributedText[range].characters)
+            let nsRange = NSRange(location: prefix.utf16.count, length: value.utf16.count)
+            guard NSMaxRange(nsRange) <= result.length else { continue }
+            let size = fontSize * scales[min(max(level - 1, 0), scales.count - 1)]
+            result.addAttributes([
+                .font: fontFamily.nsFont(size: size, weight: .bold),
+                .foregroundColor: NSColor.labelColor
+            ], range: nsRange)
+        }
     }
 
     final class Coordinator: NSObject {
@@ -430,7 +448,7 @@ enum MarkdownAttributedCodec {
         }
     }
 
-    nonisolated private static func headerLevel(_ kind: PresentationIntent.Kind) -> Int? {
+    nonisolated static func headerLevel(_ kind: PresentationIntent.Kind) -> Int? {
         if case .header(let level) = kind { return level }
         return nil
     }

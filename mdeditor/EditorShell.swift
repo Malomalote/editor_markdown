@@ -2,17 +2,18 @@ import SwiftUI
 
 struct EditorShell: View {
     enum Mode: String, CaseIterable, Identifiable {
-        case markdown, visual, preview
+        case markdown, split, visual, preview
         var id: String { rawValue }
         var label: String {
-            switch self { case .markdown: "Markdown"; case .visual: "Visual"; case .preview: "Lectura" }
+            switch self { case .markdown: "Markdown"; case .split: "Dividida"; case .visual: "Visual"; case .preview: "Lectura" }
         }
         var icon: String {
-            switch self { case .markdown: "chevron.left.forwardslash.chevron.right"; case .visual: "textformat"; case .preview: "eye" }
+            switch self { case .markdown: "chevron.left.forwardslash.chevron.right"; case .split: "rectangle.split.2x1"; case .visual: "textformat"; case .preview: "eye" }
         }
         var help: String {
             switch self {
             case .markdown: "Editar el código Markdown"
+            case .split: "Editar Markdown y ver el resultado al mismo tiempo"
             case .visual: "Editar el documento con formato visual"
             case .preview: "Ver el resultado final sin editar"
             }
@@ -28,15 +29,20 @@ struct EditorShell: View {
     @State private var focusMode = false
     @State private var showSearch = false
     @State private var showOutline = true
+    @State private var showWorkspace = false
+    @State private var showDocumentSearch = false
 
     init(document: Binding<MarkdownDocument>, fileURL: URL?) {
         _document = document
         self.fileURL = fileURL
-        _history = StateObject(wrappedValue: DocumentHistory(initial: document.wrappedValue.text))
+        let key = fileURL.map { Data($0.standardizedFileURL.path.utf8).base64EncodedString() }
+        _history = StateObject(wrappedValue: DocumentHistory(initial: document.wrappedValue.text, persistenceKey: key))
     }
 
     private var words: Int { document.text.split { $0.isWhitespace || $0.isNewline }.count }
     private var characters: Int { document.text.count }
+    private var paragraphs: Int { document.text.components(separatedBy: "\n\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count }
+    private var readingMinutes: Int { max(1, Int(ceil(Double(words) / 220.0))) }
     private var title: String { fileURL?.lastPathComponent ?? "Sin título.md" }
     private var headings: [(Int, String)] {
         document.text.components(separatedBy: .newlines).compactMap { line in
@@ -47,8 +53,11 @@ struct EditorShell: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if showOutline && !focusMode && !headings.isEmpty {
-                outline
+            if showOutline && !focusMode && (showWorkspace || !headings.isEmpty) {
+                Group {
+                    if showWorkspace { WorkspaceView().environmentObject(recents).padding(12).frame(width: 280) }
+                    else { outline }
+                }
                 Divider()
             }
             VStack(spacing: 0) {
@@ -65,6 +74,9 @@ struct EditorShell: View {
         .sheet(isPresented: $showSearch) {
             GlobalSearchView().environmentObject(recents)
         }
+        .sheet(isPresented: $showDocumentSearch) {
+            DocumentSearchView(text: $document.text)
+        }
         .onAppear { recents.remember(fileURL) }
         .onChange(of: fileURL) { _, newValue in recents.remember(newValue) }
         .onChange(of: document.text) { _, newValue in history.record(newValue) }
@@ -74,6 +86,8 @@ struct EditorShell: View {
         .onReceive(NotificationCenter.default.publisher(for: .exportPDF)) { _ in ExportService.exportPDF(markdown: document.text, settings: settings, suggestedName: title) }
         .onReceive(NotificationCenter.default.publisher(for: .documentUndo)) { _ in undo() }
         .onReceive(NotificationCenter.default.publisher(for: .documentRedo)) { _ in redo() }
+        .onReceive(NotificationCenter.default.publisher(for: .showDocumentSearch)) { _ in showDocumentSearch = true }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleSplitView)) { _ in mode = mode == .split ? .markdown : .split }
     }
 
     @ViewBuilder private var editor: some View {
@@ -81,6 +95,13 @@ struct EditorShell: View {
         case .markdown:
             MarkdownTextEditor(text: $document.text, fontSize: settings.fontSize, fontFamily: settings.fontFamily, focusMode: focusMode, typewriterMode: settings.typewriterMode)
                 .frame(maxWidth: focusMode ? settings.editorWidth : .infinity, maxHeight: .infinity)
+        case .split:
+            HSplitView {
+                MarkdownTextEditor(text: $document.text, fontSize: settings.fontSize, fontFamily: settings.fontFamily, focusMode: false, typewriterMode: settings.typewriterMode)
+                    .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+                NativeMarkdownView(markdown: $document.text, editable: false, fontSize: settings.fontSize, fontFamily: settings.fontFamily)
+                    .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+            }
         case .visual:
             NativeMarkdownView(markdown: $document.text, editable: true, fontSize: settings.fontSize, fontFamily: settings.fontFamily)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,6 +152,8 @@ struct EditorShell: View {
             Spacer()
             Text("\(words) palabras")
             Text("\(characters) caracteres")
+            Text("\(paragraphs) párrafos")
+            Text("\(readingMinutes) min de lectura")
             Text("UTF-8")
         }
         .font(.caption)
@@ -154,6 +177,12 @@ struct EditorShell: View {
                 }
                 .frame(width: 130, alignment: .leading)
                 Button { showOutline.toggle() } label: { Image(systemName: "sidebar.left") }.help("Mostrar esquema")
+                Button {
+                    showWorkspace.toggle()
+                    showOutline = true
+                } label: { Image(systemName: showWorkspace ? "list.bullet.indent" : "folder") }
+                    .help(showWorkspace ? "Mostrar esquema" : "Mostrar espacio de trabajo")
+                Button { showDocumentSearch = true } label: { Image(systemName: "text.magnifyingglass") }.help("Buscar y reemplazar en este documento")
                 Button { showSearch = true } label: { Image(systemName: "doc.text.magnifyingglass") }.help("Búsqueda global")
                 Button { undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .disabled(!history.canUndo)

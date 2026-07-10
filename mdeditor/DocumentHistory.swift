@@ -11,9 +11,23 @@ final class DocumentHistory: ObservableObject {
     private var current: String
     private var lastChange = Date.distantPast
     private var isRestoring = false
+    private let persistenceKey: String?
 
-    init(initial: String) {
+    private struct Snapshot: Codable {
+        let undo: [String]
+        let redo: [String]
+    }
+
+    init(initial: String, persistenceKey: String? = nil) {
         current = initial
+        self.persistenceKey = persistenceKey
+        if let persistenceKey,
+           let data = UserDefaults.standard.data(forKey: "documentHistory.\(persistenceKey)"),
+           let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) {
+            undoStack = snapshot.undo
+            redoStack = snapshot.redo
+            updateAvailability()
+        }
     }
 
     func record(_ value: String) {
@@ -34,6 +48,7 @@ final class DocumentHistory: ObservableObject {
         lastChange = now
         redoStack.removeAll()
         updateAvailability()
+        persist()
     }
 
     func undo() -> String? {
@@ -43,6 +58,7 @@ final class DocumentHistory: ObservableObject {
         isRestoring = true
         lastChange = .distantPast
         updateAvailability()
+        persist()
         return previous
     }
 
@@ -53,11 +69,18 @@ final class DocumentHistory: ObservableObject {
         isRestoring = true
         lastChange = .distantPast
         updateAvailability()
+        persist()
         return next
     }
 
     private func updateAvailability() {
         canUndo = !undoStack.isEmpty
         canRedo = !redoStack.isEmpty
+    }
+
+    private func persist() {
+        guard let persistenceKey,
+              let data = try? JSONEncoder().encode(Snapshot(undo: undoStack, redo: redoStack)) else { return }
+        UserDefaults.standard.set(data, forKey: "documentHistory.\(persistenceKey)")
     }
 }
