@@ -30,7 +30,7 @@ struct mdeditorApp: App {
             SettingsView()
                 .environmentObject(settings)
                 .environment(\.locale, Locale(identifier: "es_ES"))
-                .frame(width: 520)
+                .frame(width: 620, height: 460)
         }
     }
 }
